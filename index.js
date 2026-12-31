@@ -1,7 +1,7 @@
 require("dotenv").config();
 
 const express = require("express");
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const cors = require("cors");
 
 const app = express();
@@ -50,6 +50,101 @@ const run = async () => {
             }
         });
 
+        // Update user profile
+        app.patch("/users/:id", async (req, res) => {
+            try {
+                const { id } = req.params;
+                const { name, photo, phone, location } = req.body;
+
+                if (!ObjectId.isValid(id)) {
+                    return res.status(400).send({ message: "Invalid user ID" });
+                }
+
+                if (!name?.trim()) {
+                    return res.status(400).send({ message: "Name is required" });
+                }
+
+                const updateData = {
+                    name: name.trim(),
+                    photo: photo || "",
+                    phone: phone || "",
+                    location: location || "",
+                    updatedAt: new Date(),
+                };
+
+                const result = await usersCollection.updateOne(
+                    { _id: new ObjectId(id) },
+                    { $set: updateData }
+                );
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: "User not found" });
+                }
+
+                res.send({ message: "Profile updated successfully" });
+            } catch (error) {
+                res.status(500).send({ message: "Failed to update profile" });
+            }
+        });
+
+        // Update user role
+        app.patch("/users/:id/role", async (req, res) => {
+            try {
+                const { id } = req.params;
+                const { role } = req.body;
+
+                if (!ObjectId.isValid(id)) {
+                    return res.status(400).send({ message: "Invalid user ID" });
+                }
+
+                if (!["buyer", "seller", "admin"].includes(role)) {
+                    return res.status(400).send({ message: "Invalid user role" });
+                }
+
+                const result = await usersCollection.updateOne(
+                    { _id: new ObjectId(id) },
+                    { $set: { role, updatedAt: new Date() } }
+                );
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: "User not found" });
+                }
+
+                res.send({ message: "User role updated successfully" });
+            } catch (error) {
+                res.status(500).send({ message: "Failed to update user role" });
+            }
+        });
+
+        // Update user status
+        app.patch("/users/:id/status", async (req, res) => {
+            try {
+                const { id } = req.params;
+                const { status } = req.body;
+
+                if (!ObjectId.isValid(id)) {
+                    return res.status(400).send({ message: "Invalid user ID" });
+                }
+
+                if (!["active", "blocked"].includes(status)) {
+                    return res.status(400).send({ message: "Invalid user status" });
+                }
+
+                const result = await usersCollection.updateOne(
+                    { _id: new ObjectId(id) },
+                    { $set: { status, updatedAt: new Date() } }
+                );
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: "User not found" });
+                }
+
+                res.send({ message: "User status updated successfully" });
+            } catch (error) {
+                res.status(500).send({ message: "Failed to update user status" });
+            }
+        });
+
         // Get all products
         app.get("/products", async (req, res) => {
             try {
@@ -60,6 +155,120 @@ const run = async () => {
             }
         });
 
+        // Add new product
+        app.post("/products", async (req, res) => {
+            try {
+                const {
+                    title,
+                    category,
+                    condition,
+                    price,
+                    images,
+                    description,
+                    sellerInfo,
+                } = req.body;
+
+                if (
+                    !title?.trim() ||
+                    !category ||
+                    !condition ||
+                    !description?.trim() ||
+                    !Array.isArray(images) ||
+                    !images.length ||
+                    !sellerInfo?.userId ||
+                    !sellerInfo?.name ||
+                    !sellerInfo?.email
+                ) {
+                    return res.status(400).send({
+                        message: "Please provide all required product details",
+                    });
+                }
+
+                if (!Number.isFinite(Number(price)) || Number(price) <= 0) {
+                    return res.status(400).send({
+                        message: "Please provide a valid product price",
+                    });
+                }
+
+                const productData = {
+                    title: title.trim(),
+                    category,
+                    condition,
+                    price: Number(price),
+                    images,
+                    description: description.trim(),
+                    sellerInfo: {
+                        userId: sellerInfo.userId,
+                        name: sellerInfo.name,
+                        email: sellerInfo.email,
+                        phone: sellerInfo.phone || "",
+                    },
+                    status: "available",
+                };
+
+                const result = await productsCollection.insertOne(productData);
+
+                res.status(201).send({
+                    message: "Product added successfully",
+                    insertedId: result.insertedId,
+                });
+            } catch (error) {
+                res.status(500).send({ message: "Failed to add product" });
+            }
+        });
+
+        // Delete product
+        app.delete("/products/:id", async (req, res) => {
+            try {
+                const { id } = req.params;
+
+                if (!ObjectId.isValid(id)) {
+                    return res.status(400).send({ message: "Invalid product ID" });
+                }
+
+                const result = await productsCollection.deleteOne({
+                    _id: new ObjectId(id),
+                });
+
+                if (result.deletedCount === 0) {
+                    return res.status(404).send({ message: "Product not found" });
+                }
+
+                res.send({ message: "Product deleted successfully" });
+            } catch (error) {
+                res.status(500).send({ message: "Failed to delete product" });
+            }
+        });
+
+        // Update product status
+        app.patch("/products/:id/status", async (req, res) => {
+            try {
+                const { id } = req.params;
+                const { status } = req.body;
+
+                if (!ObjectId.isValid(id)) {
+                    return res.status(400).send({ message: "Invalid product ID" });
+                }
+
+                if (!["available", "rejected"].includes(status)) {
+                    return res.status(400).send({ message: "Invalid product status" });
+                }
+
+                const result = await productsCollection.updateOne(
+                    { _id: new ObjectId(id) },
+                    { $set: { status } }
+                );
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: "Product not found" });
+                }
+
+                res.send({ message: "Product status updated successfully" });
+            } catch (error) {
+                res.status(500).send({ message: "Failed to update product status" });
+            }
+        });
+
         // Get all orders
         app.get("/orders", async (req, res) => {
             try {
@@ -67,6 +276,44 @@ const run = async () => {
                 res.send(result);
             } catch (error) {
                 res.status(500).send({ message: "Failed to fetch orders" });
+            }
+        });
+
+        // Update order status
+        app.patch("/orders/:id", async (req, res) => {
+            try {
+                const { id } = req.params;
+                const { orderStatus } = req.body;
+
+                if (!ObjectId.isValid(id)) {
+                    return res.status(400).send({ message: "Invalid order ID" });
+                }
+
+                const allowedStatuses = [
+                    "pending",
+                    "processing",
+                    "shipped",
+                    "delivered",
+                    "cancelled",
+                    "rejected",
+                ];
+
+                if (!allowedStatuses.includes(orderStatus)) {
+                    return res.status(400).send({ message: "Invalid order status" });
+                }
+
+                const result = await ordersCollection.updateOne(
+                    { _id: new ObjectId(id) },
+                    { $set: { orderStatus } }
+                );
+
+                if (result.matchedCount === 0) {
+                    return res.status(404).send({ message: "Order not found" });
+                }
+
+                res.send({ message: "Order status updated successfully" });
+            } catch (error) {
+                res.status(500).send({ message: "Failed to update order status" });
             }
         });
 
@@ -99,9 +346,7 @@ const run = async () => {
                     return res.status(400).send({ message: "User ID is required" });
                 }
 
-                const result = await wishlistCollection
-                    .find({ userId })
-                    .toArray();
+                const result = await wishlistCollection.find({ userId }).toArray();
 
                 res.send(result);
             } catch (error) {
@@ -120,6 +365,10 @@ const run = async () => {
                     });
                 }
 
+                if (!ObjectId.isValid(userId) || !ObjectId.isValid(productId)) {
+                    return res.status(400).send({ message: "Invalid user or product ID" });
+                }
+
                 const existingItem = await wishlistCollection.findOne({
                     userId,
                     productId,
@@ -131,11 +380,41 @@ const run = async () => {
                     });
                 }
 
-                const result = await wishlistCollection.insertOne({
-                    userId,
-                    productId,
-                    createdAt: new Date(),
+                const user = await usersCollection.findOne({
+                    _id: new ObjectId(userId),
                 });
+
+                const product = await productsCollection.findOne({
+                    _id: new ObjectId(productId),
+                });
+
+                if (!user) {
+                    return res.status(404).send({ message: "User not found" });
+                }
+
+                if (!product) {
+                    return res.status(404).send({ message: "Product not found" });
+                }
+
+                const wishlistData = {
+                    userId,
+                    userInfo: {
+                        name: user.name,
+                        email: user.email,
+                    },
+                    productId,
+                    productInfo: {
+                        title: product.title,
+                        category: product.category,
+                        condition: product.condition,
+                        price: product.price,
+                        images: product.images,
+                        sellerInfo: product.sellerInfo,
+                    },
+                    createdAt: new Date(),
+                };
+
+                const result = await wishlistCollection.insertOne(wishlistData);
 
                 res.status(201).send({
                     message: "Product added to wishlist",
