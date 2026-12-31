@@ -279,6 +279,101 @@ const run = async () => {
             }
         });
 
+
+        // Place a new order
+        app.post("/orders", async (req, res) => {
+            try {
+                const { buyerId, productId } = req.body;
+
+                if (!buyerId || !productId) {
+                    return res.status(400).send({
+                        message: "Buyer ID and Product ID are required",
+                    });
+                }
+
+                if (!ObjectId.isValid(buyerId) || !ObjectId.isValid(productId)) {
+                    return res.status(400).send({
+                        message: "Invalid buyer or product ID",
+                    });
+                }
+
+                // Find buyer
+                const buyer = await usersCollection.findOne({
+                    _id: new ObjectId(buyerId),
+                });
+
+                if (!buyer) {
+                    return res.status(404).send({ message: "Buyer not found" });
+                }
+
+                if (buyer.role !== "buyer" || buyer.status !== "active") {
+                    return res.status(403).send({
+                        message: "Only active buyers can place orders",
+                    });
+                }
+
+                // Find product
+                const product = await productsCollection.findOne({
+                    _id: new ObjectId(productId),
+                });
+
+                if (!product) {
+                    return res.status(404).send({ message: "Product not found" });
+                }
+
+                if (product.status !== "available") {
+                    return res.status(400).send({
+                        message: "This product is not available",
+                    });
+                }
+
+                // Prevent ordering own product
+                if (buyerId === product.sellerInfo.userId) {
+                    return res.status(400).send({
+                        message: "You cannot order your own product",
+                    });
+                }
+
+                // Prevent duplicate orders
+                const existingOrder = await ordersCollection.findOne({
+                    "buyerInfo.userId": buyerId,
+                    productId: productId,
+                });
+
+                if (existingOrder) {
+                    return res.status(409).send({
+                        message: "You have already ordered this product",
+                    });
+                }
+
+                // Prepare order data
+                const orderData = {
+                    buyerInfo: {
+                        userId: buyer._id.toString(),
+                        name: buyer.name,
+                        email: buyer.email,
+                    },
+                    sellerInfo: product.sellerInfo,
+                    productId: product._id.toString(),
+                    paymentStatus: "pending",
+                    orderStatus: "pending",
+                };
+
+                const result = await ordersCollection.insertOne(orderData);
+
+                res.status(201).send({
+                    message: "Order placed successfully",
+                    insertedId: result.insertedId,
+                });
+            } catch (error) {
+                console.error("Order creation error:", error);
+                res.status(500).send({
+                    message: "Failed to place order",
+                });
+            }
+        });
+
+
         // Update order status
         app.patch("/orders/:id", async (req, res) => {
             try {
